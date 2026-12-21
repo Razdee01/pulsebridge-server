@@ -1,0 +1,23 @@
+import { Router } from "express";
+import { requireAuth } from "../../middleware/auth";
+import { blockBlockedUsers } from "../../middleware/rbac";
+
+import {
+  commitToRequest,
+  createRequest,
+  deleteRequest,
+  getPublicRequests,
+  getRequests,
+  updateRequestStatus,
+} from "./request.controller";
+
+const router = Router();
+
+router.get("/public", getPublicRequests);
+router.get("/", requireAuth, getRequests);
+router.post("/", requireAuth, blockBlockedUsers, createRequest);
+router.patch("/:id/donate", requireAuth, blockBlockedUsers, commitToRequest);
+router.patch("/:id/status", requireAuth, updateRequestStatus);
+router.delete("/:id", requireAuth, deleteRequest);
+
+export default router;

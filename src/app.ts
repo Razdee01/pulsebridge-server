@@ -1,6 +1,9 @@
 import express, { Application, Request, Response, NextFunction } from "express";
 import cors from "cors";
 import cookieParser from "cookie-parser";
+import userRoutes from "./modules/users/user.routes";
+import requestRoutes from "./modules/requests/request.routes";
+
 
 const app: Application = express();
 
@@ -25,8 +28,8 @@ app.get("/api/health", (_req: Request, res: Response) => {
 
 // TODO: Mount module routes here
 // app.use("/api/auth", authRoutes);
-// app.use("/api/users", userRoutes);
-// app.use("/api/requests", requestRoutes);
+app.use("/api/users", userRoutes);
+app.use("/api/requests", requestRoutes);
 // app.use("/api/funding", fundingRoutes);
 
 // 404 handler

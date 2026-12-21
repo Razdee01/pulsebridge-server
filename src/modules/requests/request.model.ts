@@ -1,0 +1,70 @@
+import mongoose, { Schema, Document, Types } from "mongoose";
+
+export type BloodGroup =
+  | "A+"
+  | "A-"
+  | "B+"
+  | "B-"
+  | "AB+"
+  | "AB-"
+  | "O+"
+  | "O-";
+export type RequestStatus = "pending" | "inprogress" | "done" | "canceled";
+
+export interface IDonationRequest extends Document {
+  requesterProfileId: Types.ObjectId;
+  requesterAuthUserId: string;
+  recipientName: string;
+  hospitalName: string;
+  district: string;
+  upazila: string;
+  bloodGroup: BloodGroup;
+  donationDate: string;
+  donationTime: string;
+  message: string;
+  status: RequestStatus;
+  donorProfileId?: Types.ObjectId;
+  donorName?: string;
+  donorEmail?: string;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+const donationRequestSchema = new Schema<IDonationRequest>(
+  {
+    requesterProfileId: {
+      type: Schema.Types.ObjectId,
+      ref: "UserProfile",
+      required: true,
+      index: true,
+    },
+    requesterAuthUserId: { type: String, required: true, index: true },
+    recipientName: { type: String, required: true, trim: true },
+    hospitalName: { type: String, required: true, trim: true },
+    district: { type: String, required: true, trim: true },
+    upazila: { type: String, required: true, trim: true },
+    bloodGroup: {
+      type: String,
+      enum: ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"],
+      required: true,
+    },
+    donationDate: { type: String, required: true, trim: true },
+    donationTime: { type: String, required: true, trim: true },
+    message: { type: String, required: true, trim: true },
+    status: {
+      type: String,
+      enum: ["pending", "inprogress", "done", "canceled"],
+      default: "pending",
+      index: true,
+    },
+    donorProfileId: { type: Schema.Types.ObjectId, ref: "UserProfile" },
+    donorName: { type: String, trim: true },
+    donorEmail: { type: String, lowercase: true, trim: true },
+  },
+  { timestamps: true },
+);
+
+export const DonationRequest = mongoose.model<IDonationRequest>(
+  "DonationRequest",
+  donationRequestSchema,
+);
