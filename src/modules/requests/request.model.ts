@@ -9,7 +9,7 @@ export type BloodGroup =
   | "AB-"
   | "O+"
   | "O-";
-export type RequestStatus = "pending" | "inprogress" | "done" | "canceled";
+export type RequestStatus = "pending" | "inprogress" | "done" | "cancele"
 
 export interface IDonationRequest extends Document {
   requesterProfileId: Types.ObjectId;
