@@ -11,6 +11,45 @@ const ALLOWED_TRANSITIONS: Record<RequestStatus, RequestStatus[]> = {
   canceled: [],
 };
 
+const DEFAULT_PAGE_SIZE = 10;
+const MAX_PAGE_SIZE = 50;
+const VALID_BLOOD_GROUPS = new Set([
+  "A+",
+  "A-",
+  "B+",
+  "B-",
+  "AB+",
+  "AB-",
+  "O+",
+  "O-",
+]);
+const VALID_STATUSES = new Set<RequestStatus>([
+  "pending",
+  "inprogress",
+  "done",
+  "canceled",
+]);
+const STATUS_ALIASES: Record<string, RequestStatus> = {
+  in_progress: "inprogress",
+  fulfilled: "done",
+  cancelled: "canceled",
+};
+
+function parsePositiveInt(
+  value: unknown,
+  fallback: number,
+  max?: number,
+): number {
+  const raw = Array.isArray(value) ? value[0] : value;
+  const parsed = Number.parseInt(typeof raw === "string" ? raw : "", 10);
+  if (!Number.isFinite(parsed) || parsed < 1) return fallback;
+  return max ? Math.min(parsed, max) : parsed;
+}
+
+function escapeRegex(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
 export async function getPublicRequests(_req: AuthRequest, res: Response) {
   try {
     const requests = await DonationRequest.find({ status: "pending" }).sort({
@@ -24,10 +63,70 @@ export async function getPublicRequests(_req: AuthRequest, res: Response) {
   }
 }
 
-export async function getRequests(_req: AuthRequest, res: Response) {
+export async function getRequests(req: AuthRequest, res: Response) {
   try {
-    const requests = await DonationRequest.find().sort({ createdAt: -1 });
-    return res.status(200).json({ success: true, data: requests });
+    const page = parsePositiveInt(req.query.page, 1);
+    const limit = parsePositiveInt(
+      req.query.limit,
+      DEFAULT_PAGE_SIZE,
+      MAX_PAGE_SIZE,
+    );
+    const filter: Record<string, unknown> = {};
+
+    const bloodGroup =
+      typeof req.query.bloodGroup === "string"
+        ? req.query.bloodGroup.trim()
+        : "";
+    if (bloodGroup && bloodGroup !== "ALL") {
+      if (!VALID_BLOOD_GROUPS.has(bloodGroup)) {
+        return res
+          .status(400)
+          .json({ success: false, message: "Invalid bloodGroup filter" });
+      }
+      filter.bloodGroup = bloodGroup;
+    }
+
+    const rawStatus =
+      typeof req.query.status === "string" ? req.query.status.trim() : "";
+    if (rawStatus && rawStatus !== "ALL") {
+      const status = STATUS_ALIASES[rawStatus] ?? rawStatus;
+      if (!VALID_STATUSES.has(status as RequestStatus)) {
+        return res
+          .status(400)
+          .json({ success: false, message: "Invalid status filter" });
+      }
+      filter.status = status;
+    }
+
+    const location =
+      typeof req.query.district === "string"
+        ? req.query.district.trim()
+        : "";
+    if (location) {
+      const pattern = new RegExp(escapeRegex(location), "i");
+      filter.$or = [
+        { district: pattern },
+        { upazila: pattern },
+        { hospitalName: pattern },
+      ];
+    }
+
+    const skip = (page - 1) * limit;
+    const [requests, total] = await Promise.all([
+      DonationRequest.find(filter)
+        .sort({ createdAt: -1 })
+        .skip(skip)
+        .limit(limit),
+      DonationRequest.countDocuments(filter),
+    ]);
+    const totalPages = Math.ceil(total / limit);
+
+    return res.status(200).json({
+      success: true,
+      requests,
+      data: requests,
+      pagination: { page, limit, total, totalPages },
+    });
   } catch (error) {
     console.error("GET /api/requests failed:", error);
     return res

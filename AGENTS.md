@@ -24,4 +24,4 @@
 ## Domain quirks
 - Request status flow is enforced in `request.controller.ts` (`pending -> inprogress|canceled`, `inprogress -> done|canceled`; admin bypasses transition check). `PATCH /api/requests/:id/donate` commits the current user as donor and moves a `pending` request to `inprogress`.
 - Request/validation enums (blood group, status, roles) are duplicated across model/validation/middleware—keep them in sync when changing.
-- `GET /api/requests` returns all requests sorted by `createdAt` (authenticated); `GET /api/requests/:id` returns one by id. Public pending list is `GET /api/requests/public`.
+- `GET /api/requests` (authenticated) returns requests sorted by `createdAt` with `page`/`limit` pagination (default 10, max 50), optional `bloodGroup`/`status`/`district` filters, and `{ requests, data, pagination }` in the response. `GET /api/requests/:id` returns one by id. Public pending list is `GET /api/requests/public`.
