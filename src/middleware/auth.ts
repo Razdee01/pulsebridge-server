@@ -59,13 +59,29 @@ export async function requireAuth(
 
     let profile = await UserProfile.findOne({ authUserId: authUser.id });
     if (!profile) {
-      profile = await UserProfile.create({
-        authUserId: authUser.id,
-        email: authUser.email.toLowerCase(),
-        name: authUser.name || authUser.email.split("@")[0],
-        role: "donor",
-        status: "active",
-      });
+      const email = authUser.email.toLowerCase();
+      profile = await UserProfile.findOneAndUpdate(
+        { authUserId: authUser.id },
+        {
+          $setOnInsert: {
+            authUserId: authUser.id,
+            email,
+            name: authUser.name?.trim() || email.split("@")[0] || "User",
+            role: "donor",
+            status: "active",
+          },
+        },
+        {
+          new: true,
+          upsert: true,
+          runValidators: true,
+          setDefaultsOnInsert: true,
+        },
+      );
+    }
+
+    if (!profile) {
+      throw new Error("Failed to load or create user profile");
     }
 
     req.authSession = {
@@ -76,7 +92,8 @@ export async function requireAuth(
     req.userProfile = profile;
 
     next();
-  } catch {
+  } catch (error) {
+    console.error("requireAuth failed:", error);
     return res
       .status(401)
       .json({ success: false, message: "Session verification failed" });

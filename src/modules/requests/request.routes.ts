@@ -7,6 +7,7 @@ import {
   createRequest,
   deleteRequest,
   getPublicRequests,
+  getRequestById,
   getRequests,
   updateRequestStatus,
 } from "./request.controller";
@@ -15,6 +16,7 @@ const router = Router();
 
 router.get("/public", getPublicRequests);
 router.get("/", requireAuth, getRequests);
+router.get("/:id", requireAuth, getRequestById);
 router.post("/", requireAuth, blockBlockedUsers, createRequest);
 router.patch("/:id/donate", requireAuth, blockBlockedUsers, commitToRequest);
 router.patch("/:id/status", requireAuth, updateRequestStatus);

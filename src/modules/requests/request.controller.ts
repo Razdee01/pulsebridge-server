@@ -1,4 +1,5 @@
 import { Response } from "express";
+import mongoose from "mongoose";
 import { DonationRequest, RequestStatus } from "./request.model";
 import { createRequestSchema, updateStatusSchema } from "./request.validation";
 import { AuthRequest } from "../../middleware/auth";
@@ -23,20 +24,39 @@ export async function getPublicRequests(_req: AuthRequest, res: Response) {
   }
 }
 
-export async function getRequests(req: AuthRequest, res: Response) {
+export async function getRequests(_req: AuthRequest, res: Response) {
   try {
-    const profile = req.userProfile!;
-    const filter =
-      profile.role === "admin" || profile.role === "volunteer"
-        ? {}
-        : { requesterAuthUserId: profile.authUserId };
-
-    const requests = await DonationRequest.find(filter).sort({ createdAt: -1 });
+    const requests = await DonationRequest.find().sort({ createdAt: -1 });
     return res.status(200).json({ success: true, data: requests });
-  } catch {
+  } catch (error) {
+    console.error("GET /api/requests failed:", error);
     return res
       .status(500)
       .json({ success: false, message: "Failed to fetch requests" });
+  }
+}
+
+export async function getRequestById(req: AuthRequest, res: Response) {
+  try {
+    const requestDoc = await DonationRequest.findById(req.params.id);
+    if (!requestDoc) {
+      return res
+        .status(404)
+        .json({ success: false, message: "Request not found" });
+    }
+
+    return res.status(200).json({ success: true, data: requestDoc });
+  } catch (error) {
+    if (error instanceof mongoose.Error.CastError) {
+      return res
+        .status(400)
+        .json({ success: false, message: "Invalid request id" });
+    }
+
+    console.error("GET /api/requests/:id failed:", error);
+    return res
+      .status(500)
+      .json({ success: false, message: "Failed to fetch request" });
   }
 }
 

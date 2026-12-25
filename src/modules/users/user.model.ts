@@ -19,6 +19,7 @@ export interface IUserProfile extends Document {
   bloodGroup?: BloodGroup;
   district?: string;
   upazila?: string;
+  phone?: string;
   avatar?: string;
   role: UserRole;
   status: UserStatus;
@@ -43,6 +44,7 @@ const userProfileSchema = new Schema<IUserProfile>(
     },
     district: { type: String, trim: true },
     upazila: { type: String, trim: true },
+    phone: { type: String, trim: true },
     avatar: { type: String, default: "" },
     role: {
       type: String,
@@ -55,7 +57,7 @@ const userProfileSchema = new Schema<IUserProfile>(
       default: "active",
     },
   },
-  { timestamps: true },
+  { timestamps: true, collection: "userprofiles" },
 );
 
 export const UserProfile = mongoose.model<IUserProfile>(

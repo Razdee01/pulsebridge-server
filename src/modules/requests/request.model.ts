@@ -61,7 +61,7 @@ const donationRequestSchema = new Schema<IDonationRequest>(
     donorName: { type: String, trim: true },
     donorEmail: { type: String, lowercase: true, trim: true },
   },
-  { timestamps: true },
+  { timestamps: true, collection: "donationrequests" },
 );
 
 export const DonationRequest = mongoose.model<IDonationRequest>(

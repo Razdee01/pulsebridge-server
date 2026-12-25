@@ -1,4 +1,5 @@
 import { Router, Response } from "express";
+import mongoose from "mongoose";
 import { z } from "zod";
 import { UserProfile } from "./user.model";
 import { AuthRequest, requireAuth } from "../../middleware/auth";
@@ -7,13 +8,14 @@ import { requireRole } from "../../middleware/rbac";
 const router = Router();
 
 const syncProfileSchema = z.object({
+  name: z.string().trim().min(1).optional(),
   bloodGroup: z
     .enum(["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"])
     .optional(),
   district: z.string().trim().optional(),
   upazila: z.string().trim().optional(),
+  phone: z.string().trim().optional(),
   avatar: z.string().trim().optional(),
-  name: z.string().trim().min(1).optional(),
 });
 
 const adminUpdateUserSchema = z.object({
@@ -31,17 +33,87 @@ router.post("/sync", requireAuth, async (req: AuthRequest, res: Response) => {
   try {
     const parsed = syncProfileSchema.safeParse(req.body);
     if (!parsed.success) {
-      return res
-        .status(400)
-        .json({ success: false, message: "Invalid profile data" });
+      return res.status(400).json({
+        success: false,
+        message: "Invalid profile data",
+        errors: parsed.error.flatten().fieldErrors,
+      });
     }
 
     const profile = req.userProfile!;
-    Object.assign(profile, parsed.data);
-    await profile.save();
+    const authUserId = req.authSession?.userId || profile.authUserId;
+    const email = (req.authSession?.email || profile.email).toLowerCase();
 
-    return res.status(200).json({ success: true, data: profile });
-  } catch {
+    // Whitelist only syncable fields; never allow role/status from client.
+    const setFields: Record<string, unknown> = {};
+    for (const key of [
+      "name",
+      "bloodGroup",
+      "district",
+      "upazila",
+      "phone",
+      "avatar",
+    ] as const) {
+      const value = parsed.data[key];
+      if (value !== undefined) setFields[key] = value;
+    }
+
+    const setOnInsert: Record<string, unknown> = {
+      authUserId,
+      email,
+      role: "donor",
+      status: "active",
+    };
+    // Only supply name on insert when the client did not already set it;
+    // having the same path in $set and $setOnInsert makes MongoDB fail with
+    // "Updating the path 'name' would create a conflict at 'name'".
+    if (setFields.name === undefined) {
+      setOnInsert.name =
+        req.authSession?.name?.trim() || email.split("@")[0] || "User";
+    }
+
+    const update: { $set?: Record<string, unknown>; $setOnInsert: Record<string, unknown> } = {
+      $setOnInsert: setOnInsert,
+    };
+    if (Object.keys(setFields).length > 0) {
+      update.$set = setFields;
+    }
+
+    const synced = await UserProfile.findOneAndUpdate(
+      { authUserId },
+      update,
+      {
+        new: true,
+        upsert: true,
+        runValidators: true,
+        setDefaultsOnInsert: true,
+      },
+    );
+
+    return res.status(200).json({ success: true, data: synced });
+  } catch (error) {
+    console.error("POST /api/users/sync failed:", error);
+
+    if (error instanceof mongoose.Error.ValidationError) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid profile data",
+        errors: Object.fromEntries(
+          Object.entries(error.errors).map(([field, err]) => [
+            field,
+            err.message,
+          ]),
+        ),
+      });
+    }
+
+    if ((error as { code?: number }).code === 11000) {
+      return res.status(409).json({
+        success: false,
+        message: "Profile conflict: duplicate auth user or email",
+      });
+    }
+
     return res
       .status(500)
       .json({ success: false, message: "Failed to sync profile" });
