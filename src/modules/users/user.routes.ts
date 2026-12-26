@@ -28,6 +28,81 @@ router.get("/me", requireAuth, async (req: AuthRequest, res: Response) => {
   return res.status(200).json({ success: true, data: req.userProfile });
 });
 
+// Update current user's profile fields (client-editable fields only).
+// Better Auth's user record (name/image) is synced by the frontend via
+// authClient.updateUser after this succeeds so the session stays in sync.
+router.patch("/me", requireAuth, async (req: AuthRequest, res: Response) => {
+  try {
+    const parsed = syncProfileSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid profile data",
+        errors: parsed.error.flatten().fieldErrors,
+      });
+    }
+
+    const authUserId = req.authSession?.userId || req.userProfile?.authUserId;
+    if (!authUserId) {
+      return res
+        .status(401)
+        .json({ success: false, message: "Authentication required" });
+    }
+
+    const updates: Record<string, unknown> = {};
+    for (const key of [
+      "name",
+      "bloodGroup",
+      "district",
+      "upazila",
+      "phone",
+      "avatar",
+    ] as const) {
+      const value = parsed.data[key];
+      if (value !== undefined) updates[key] = value;
+    }
+
+    if (Object.keys(updates).length === 0) {
+      return res
+        .status(400)
+        .json({ success: false, message: "No profile fields to update" });
+    }
+
+    const updated = await UserProfile.findOneAndUpdate(
+      { authUserId },
+      { $set: updates },
+      { new: true, runValidators: true },
+    );
+
+    if (!updated) {
+      return res
+        .status(404)
+        .json({ success: false, message: "User profile not found" });
+    }
+
+    return res.status(200).json({ success: true, data: updated });
+  } catch (error) {
+    console.error("PATCH /api/users/me failed:", error);
+
+    if (error instanceof mongoose.Error.ValidationError) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid profile data",
+        errors: Object.fromEntries(
+          Object.entries(error.errors).map(([field, err]) => [
+            field,
+            err.message,
+          ]),
+        ),
+      });
+    }
+
+    return res
+      .status(500)
+      .json({ success: false, message: "Failed to update profile" });
+  }
+});
+
 // Sync / update current user's profile fields after Better Auth sign-up
 router.post("/sync", requireAuth, async (req: AuthRequest, res: Response) => {
   try {
