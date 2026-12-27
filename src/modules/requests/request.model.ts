@@ -14,8 +14,11 @@ export type RequestStatus = "pending" | "inprogress" | "done" | "canceled"
 export interface IDonationRequest extends Document {
   requesterProfileId: Types.ObjectId;
   requesterAuthUserId: string;
+  requesterName?: string;
+  requesterEmail?: string;
   recipientName: string;
   hospitalName: string;
+  addressLine?: string;
   district: string;
   upazila?: string;
   bloodGroup: BloodGroup;
@@ -41,8 +44,11 @@ const donationRequestSchema = new Schema<IDonationRequest>(
       index: true,
     },
     requesterAuthUserId: { type: String, required: true, index: true },
+    requesterName: { type: String, trim: true },
+    requesterEmail: { type: String, lowercase: true, trim: true },
     recipientName: { type: String, required: true, trim: true },
     hospitalName: { type: String, required: true, trim: true },
+    addressLine: { type: String, trim: true },
     district: { type: String, required: true, trim: true },
     upazila: { type: String, trim: true },
     bloodGroup: {

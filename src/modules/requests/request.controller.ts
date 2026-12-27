@@ -1,11 +1,16 @@
 import { Response } from "express";
 import mongoose from "mongoose";
 import { DonationRequest, RequestStatus } from "./request.model";
-import { createRequestSchema, updateStatusSchema } from "./request.validation";
+import {
+  createRequestSchema,
+  normalizeRequestStatus,
+  updateStatusSchema,
+} from "./request.validation";
 import { AuthRequest } from "../../middleware/auth";
+import { UserProfile } from "../users/user.model";
 
 const ALLOWED_TRANSITIONS: Record<RequestStatus, RequestStatus[]> = {
-  pending: ["inprogress", "canceled"],
+  pending: ["inprogress", "done", "canceled"],
   inprogress: ["done", "canceled"],
   done: [],
   canceled: [],
@@ -23,16 +28,11 @@ const VALID_BLOOD_GROUPS = new Set([
   "O+",
   "O-",
 ]);
-const VALID_STATUSES = new Set<RequestStatus>([
-  "pending",
-  "inprogress",
-  "done",
-  "canceled",
-]);
-const STATUS_ALIASES: Record<string, RequestStatus> = {
-  in_progress: "inprogress",
-  fulfilled: "done",
-  cancelled: "canceled",
+const STATUS_FILTER_PATTERNS: Record<RequestStatus, RegExp> = {
+  pending: /^pending$/i,
+  inprogress: /^in[\s_-]*progress$/i,
+  done: /^(done|fulfilled)$/i,
+  canceled: /^cancell?ed$/i,
 };
 
 function parsePositiveInt(
@@ -88,14 +88,14 @@ export async function getRequests(req: AuthRequest, res: Response) {
 
     const rawStatus =
       typeof req.query.status === "string" ? req.query.status.trim() : "";
-    if (rawStatus && rawStatus !== "ALL") {
-      const status = STATUS_ALIASES[rawStatus] ?? rawStatus;
-      if (!VALID_STATUSES.has(status as RequestStatus)) {
+    if (rawStatus && rawStatus.toUpperCase() !== "ALL") {
+      const status = normalizeRequestStatus(rawStatus);
+      if (!status) {
         return res
           .status(400)
           .json({ success: false, message: "Invalid status filter" });
       }
-      filter.status = status;
+      filter.status = STATUS_FILTER_PATTERNS[status];
     }
 
     const location =
@@ -146,10 +146,48 @@ export async function getRequests(req: AuthRequest, res: Response) {
     ]);
     const totalPages = Math.ceil(total / limit);
 
+    const profileIdSet = new Set<string>();
+    for (const request of requests) {
+      if (request.requesterProfileId) {
+        profileIdSet.add(String(request.requesterProfileId));
+      }
+      if (request.donorProfileId) {
+        profileIdSet.add(String(request.donorProfileId));
+      }
+    }
+    const relatedProfiles = profileIdSet.size
+      ? await UserProfile.find({ _id: { $in: Array.from(profileIdSet) } })
+          .select("_id name email")
+          .lean()
+      : [];
+    const profileById = new Map(
+      relatedProfiles.map((profile) => [
+        String(profile._id),
+        { name: profile.name, email: profile.email },
+      ]),
+    );
+    const enrichedRequests = requests.map((request) => {
+      const plain = request.toObject();
+      const requester = plain.requesterProfileId
+        ? profileById.get(String(plain.requesterProfileId))
+        : undefined;
+      const donor = plain.donorProfileId
+        ? profileById.get(String(plain.donorProfileId))
+        : undefined;
+
+      return {
+        ...plain,
+        requesterName: requester?.name ?? plain.requesterName ?? null,
+        requesterEmail: requester?.email ?? plain.requesterEmail ?? null,
+        donorName: donor?.name ?? plain.donorName ?? null,
+        donorEmail: donor?.email ?? plain.donorEmail ?? null,
+      };
+    });
+
     return res.status(200).json({
       success: true,
-      requests,
-      data: requests,
+      requests: enrichedRequests,
+      data: enrichedRequests,
       pagination: { page, limit, total, totalPages },
     });
   } catch (error) {
@@ -169,7 +207,38 @@ export async function getRequestById(req: AuthRequest, res: Response) {
         .json({ success: false, message: "Request not found" });
     }
 
-    return res.status(200).json({ success: true, data: requestDoc });
+    const profileIds = [requestDoc.requesterProfileId, requestDoc.donorProfileId]
+      .filter(Boolean)
+      .map(String);
+    const relatedProfiles = profileIds.length
+      ? await UserProfile.find({ _id: { $in: profileIds } })
+          .select("_id name email")
+          .lean()
+      : [];
+    const profileById = new Map(
+      relatedProfiles.map((profile) => [
+        String(profile._id),
+        { name: profile.name, email: profile.email },
+      ]),
+    );
+    const plain = requestDoc.toObject();
+    const requester = plain.requesterProfileId
+      ? profileById.get(String(plain.requesterProfileId))
+      : undefined;
+    const donor = plain.donorProfileId
+      ? profileById.get(String(plain.donorProfileId))
+      : undefined;
+
+    return res.status(200).json({
+      success: true,
+      data: {
+        ...plain,
+        requesterName: requester?.name ?? plain.requesterName ?? null,
+        requesterEmail: requester?.email ?? plain.requesterEmail ?? null,
+        donorName: donor?.name ?? plain.donorName ?? null,
+        donorEmail: donor?.email ?? plain.donorEmail ?? null,
+      },
+    });
   } catch (error) {
     if (error instanceof mongoose.Error.CastError) {
       return res
@@ -209,6 +278,8 @@ export async function createRequest(req: AuthRequest, res: Response) {
       ...parsed.data,
       requesterProfileId: profile._id,
       requesterAuthUserId,
+      requesterName: profile.name,
+      requesterEmail: profile.email,
       status: "pending",
     });
 
@@ -271,49 +342,124 @@ export async function commitToRequest(req: AuthRequest, res: Response) {
 
 export async function updateRequestStatus(req: AuthRequest, res: Response) {
   try {
+    if (!mongoose.isValidObjectId(req.params.id)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid request id",
+        code: "INVALID_REQUEST_ID",
+        status: 400,
+      });
+    }
+
     const parsed = updateStatusSchema.safeParse(req.body);
     if (!parsed.success) {
-      return res
-        .status(400)
-        .json({ success: false, message: "Invalid status payload" });
+      return res.status(400).json({
+        success: false,
+        message: "Invalid status payload",
+        code: "INVALID_STATUS_PAYLOAD",
+        status: 400,
+      });
     }
 
     const requestDoc = await DonationRequest.findById(req.params.id);
     if (!requestDoc) {
-      return res
-        .status(404)
-        .json({ success: false, message: "Request not found" });
-    }
-
-    const profile = req.userProfile!;
-    const isOwner = requestDoc.requesterAuthUserId === profile.authUserId;
-    const isStaff = profile.role === "admin" || profile.role === "volunteer";
-
-    if (!isOwner && !isStaff) {
-      return res
-        .status(403)
-        .json({ success: false, message: "Not authorized to update status" });
-    }
-
-    const nextStatus = parsed.data.status;
-    if (
-      !ALLOWED_TRANSITIONS[requestDoc.status].includes(nextStatus) &&
-      profile.role !== "admin"
-    ) {
-      return res.status(400).json({
+      return res.status(404).json({
         success: false,
-        message: `Invalid transition from '${requestDoc.status}' to '${nextStatus}'`,
+        message: "Request not found",
+        code: "REQUEST_NOT_FOUND",
+        status: 404,
       });
     }
 
-    requestDoc.status = nextStatus;
-    await requestDoc.save();
+    const profile = req.userProfile;
+    if (!profile) {
+      return res.status(401).json({
+        success: false,
+        message: "Authentication required",
+        code: "AUTH_REQUIRED",
+        status: 401,
+      });
+    }
 
-    return res.status(200).json({ success: true, data: requestDoc });
-  } catch {
-    return res
-      .status(500)
-      .json({ success: false, message: "Failed to update request status" });
+    const isPrivileged =
+      profile.role === "admin" || profile.role === "volunteer";
+    const isOwner =
+      (requestDoc.requesterProfileId &&
+        String(requestDoc.requesterProfileId) === String(profile._id)) ||
+      Boolean(
+        requestDoc.requesterAuthUserId &&
+          (requestDoc.requesterAuthUserId === profile.authUserId ||
+            requestDoc.requesterAuthUserId === req.authSession?.userId),
+      );
+
+    if (!isPrivileged && !isOwner) {
+      return res.status(403).json({
+        success: false,
+        message: "Not authorized to update this request",
+        code: "FORBIDDEN",
+        status: 403,
+      });
+    }
+
+    const nextStatus = parsed.data.status;
+    const currentStatus = normalizeRequestStatus(requestDoc.status);
+
+    if (
+      profile.role !== "admin" &&
+      (!currentStatus ||
+        !ALLOWED_TRANSITIONS[currentStatus].includes(nextStatus))
+    ) {
+      return res.status(409).json({
+        success: false,
+        message: currentStatus
+          ? `Invalid transition from '${currentStatus}' to '${nextStatus}'`
+          : `Cannot update request from unsupported status '${requestDoc.status}'`,
+        code: "INVALID_STATUS_TRANSITION",
+        status: 409,
+      });
+    }
+
+    // Update only status and skip full-document validation so legacy seed
+    // documents missing newer required fields can still be transitioned.
+    const updated = await DonationRequest.findByIdAndUpdate(
+      req.params.id,
+      { $set: { status: nextStatus } },
+      { new: true, runValidators: false },
+    );
+    if (!updated) {
+      return res.status(404).json({
+        success: false,
+        message: "Request not found",
+        code: "REQUEST_NOT_FOUND",
+        status: 404,
+      });
+    }
+
+    return res.status(200).json({ success: true, data: updated });
+  } catch (error) {
+    console.error("PATCH /api/requests/:id/status failed:", error);
+    if (error instanceof mongoose.Error.CastError) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid request id",
+        code: "INVALID_REQUEST_ID",
+        status: 400,
+      });
+    }
+    if (error instanceof mongoose.Error.ValidationError) {
+      return res.status(400).json({
+        success: false,
+        message: error.message,
+        code: "VALIDATION_ERROR",
+        status: 400,
+      });
+    }
+    return res.status(500).json({
+      success: false,
+      message: "Failed to update request status",
+      code: "STATUS_UPDATE_FAILED",
+      status: 500,
+    });
   }
 }
 

@@ -3,6 +3,7 @@ import cors from "cors";
 import cookieParser from "cookie-parser";
 import userRoutes from "./modules/users/user.routes";
 import donorRoutes from "./modules/donors/donor.routes";
+import dashboardRoutes from "./modules/dashboard/dashboard.routes";
 import requestRoutes from "./modules/requests/request.routes";
 
 
@@ -31,6 +32,7 @@ app.get("/api/health", (_req: Request, res: Response) => {
 // app.use("/api/auth", authRoutes);
 app.use("/api/users", userRoutes);
 app.use("/api/donors", donorRoutes);
+app.use("/api/dashboard", dashboardRoutes);
 app.use("/api/requests", requestRoutes);
 // app.use("/api/funding", fundingRoutes);
 
