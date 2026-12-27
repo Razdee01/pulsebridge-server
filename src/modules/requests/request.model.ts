@@ -17,11 +17,13 @@ export interface IDonationRequest extends Document {
   recipientName: string;
   hospitalName: string;
   district: string;
-  upazila: string;
+  upazila?: string;
   bloodGroup: BloodGroup;
   donationDate: string;
   donationTime: string;
-  message: string;
+  contactPhone?: string;
+  notes?: string;
+  message?: string;
   status: RequestStatus;
   donorProfileId?: Types.ObjectId;
   donorName?: string;
@@ -42,7 +44,7 @@ const donationRequestSchema = new Schema<IDonationRequest>(
     recipientName: { type: String, required: true, trim: true },
     hospitalName: { type: String, required: true, trim: true },
     district: { type: String, required: true, trim: true },
-    upazila: { type: String, required: true, trim: true },
+    upazila: { type: String, trim: true },
     bloodGroup: {
       type: String,
       enum: ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"],
@@ -50,7 +52,9 @@ const donationRequestSchema = new Schema<IDonationRequest>(
     },
     donationDate: { type: String, required: true, trim: true },
     donationTime: { type: String, required: true, trim: true },
-    message: { type: String, required: true, trim: true },
+    contactPhone: { type: String, trim: true },
+    notes: { type: String, trim: true },
+    message: { type: String, trim: true },
     status: {
       type: String,
       enum: ["pending", "inprogress", "done", "canceled"],

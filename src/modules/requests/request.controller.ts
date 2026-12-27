@@ -195,16 +195,40 @@ export async function createRequest(req: AuthRequest, res: Response) {
       });
     }
 
-    const profile = req.userProfile!;
+    const profile = req.userProfile;
+    const requesterAuthUserId =
+      req.authSession?.userId || profile?.authUserId;
+
+    if (!profile || !requesterAuthUserId) {
+      return res
+        .status(401)
+        .json({ success: false, message: "Authentication required" });
+    }
+
     const created = await DonationRequest.create({
       ...parsed.data,
       requesterProfileId: profile._id,
-      requesterAuthUserId: profile.authUserId,
+      requesterAuthUserId,
       status: "pending",
     });
 
     return res.status(201).json({ success: true, data: created });
-  } catch {
+  } catch (error) {
+    console.error("POST /api/requests failed:", error);
+
+    if (error instanceof mongoose.Error.ValidationError) {
+      return res.status(400).json({
+        success: false,
+        message: "Validation failed",
+        errors: Object.fromEntries(
+          Object.entries(error.errors).map(([field, err]) => [
+            field,
+            err.message,
+          ]),
+        ),
+      });
+    }
+
     return res
       .status(500)
       .json({ success: false, message: "Failed to create donation request" });
