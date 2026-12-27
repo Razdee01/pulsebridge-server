@@ -110,7 +110,32 @@ export async function getRequests(req: AuthRequest, res: Response) {
         { hospitalName: pattern },
       ];
     }
+    const mine = req.query.mine === "true";
+    if (mine) {
+      const profile = req.userProfile;
+      const authUserId = req.authSession?.userId || profile?.authUserId;
 
+      if (!profile?._id && !authUserId) {
+        return res
+          .status(401)
+          .json({ success: false, message: "Unauthorized" });
+      }
+
+      const ownerOr = [
+        ...(profile?._id ? [{ requesterProfileId: profile._id }] : []),
+        ...(authUserId ? [{ requesterAuthUserId: authUserId }] : []),
+      ];
+
+      if (filter.$or) {
+        filter.$and = [
+          { $or: filter.$or as Record<string, unknown>[] },
+          { $or: ownerOr },
+        ];
+        delete filter.$or;
+      } else {
+        filter.$or = ownerOr;
+      }
+    }
     const skip = (page - 1) * limit;
     const [requests, total] = await Promise.all([
       DonationRequest.find(filter)
