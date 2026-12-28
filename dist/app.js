@@ -7,6 +7,7 @@ const express_1 = __importDefault(require("express"));
 const cors_1 = __importDefault(require("cors"));
 const cookie_parser_1 = __importDefault(require("cookie-parser"));
 const auth_routes_1 = __importDefault(require("./modules/auth/auth.routes"));
+const chatbot_routes_1 = __importDefault(require("./modules/chatbot/chatbot.routes"));
 const user_routes_1 = __importDefault(require("./modules/users/user.routes"));
 const admin_routes_1 = __importDefault(require("./modules/admin/admin.routes"));
 const donor_routes_1 = __importDefault(require("./modules/donors/donor.routes"));
@@ -37,6 +38,7 @@ app.use("/api/donors", donor_routes_1.default);
 app.use("/api/dashboard", dashboard_routes_1.default);
 app.use("/api/requests", request_routes_1.default);
 app.use("/api/funding", funding_routes_1.default);
+app.use("/api/chatbot", chatbot_routes_1.default);
 // 404 handler
 app.use((req, res) => {
     res.status(404).json({

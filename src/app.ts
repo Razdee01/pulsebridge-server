@@ -2,6 +2,7 @@ import express, { Application, Request, Response, NextFunction } from "express";
 import cors from "cors";
 import cookieParser from "cookie-parser";
 import authRoutes from "./modules/auth/auth.routes";
+import chatbotRoutes from "./modules/chatbot/chatbot.routes";
 import userRoutes from "./modules/users/user.routes";
 import adminRoutes from "./modules/admin/admin.routes";
 import donorRoutes from "./modules/donors/donor.routes";
@@ -39,6 +40,7 @@ app.use("/api/donors", donorRoutes);
 app.use("/api/dashboard", dashboardRoutes);
 app.use("/api/requests", requestRoutes);
 app.use("/api/funding", fundingRoutes);
+app.use("/api/chatbot", chatbotRoutes);
 
 // 404 handler
 app.use((req: Request, res: Response) => {
