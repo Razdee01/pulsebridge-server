@@ -1,9 +1,45 @@
 "use strict";
+var __importDefault = (this && this.__importDefault) || function (mod) {
+    return (mod && mod.__esModule) ? mod : { "default": mod };
+};
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.requireAuth = requireAuth;
+exports.requireAuth = void 0;
+exports.resolveBetterAuthSession = resolveBetterAuthSession;
+exports.verifyJwt = verifyJwt;
 exports.optionalAuth = optionalAuth;
+const jsonwebtoken_1 = __importDefault(require("jsonwebtoken"));
 const user_model_1 = require("../modules/users/user.model");
-async function resolveAuth(req) {
+const jwt_1 = require("../modules/auth/jwt");
+function extractBearerToken(req) {
+    const header = req.headers.authorization;
+    if (typeof header !== "string") {
+        return null;
+    }
+    const match = header.match(/^Bearer\s+(.+)$/i);
+    const token = match?.[1]?.trim();
+    return token ? token : null;
+}
+function applyAuthenticatedUser(req, profile, payload) {
+    req.jwtPayload = payload;
+    req.user = {
+        id: String(profile._id),
+        authUserId: profile.authUserId,
+        email: profile.email,
+        name: profile.name,
+        role: profile.role,
+        status: profile.status,
+    };
+    req.userProfile = profile;
+    req.authSession = {
+        userId: profile.authUserId,
+        email: profile.email,
+        name: profile.name,
+    };
+}
+// Authenticates a caller against Better Auth (session cookie or passed auth
+// header) and ensures a matching MongoDB profile exists. Used only by the
+// JWT mint endpoint and public optional-auth helpers.
+async function resolveBetterAuthSession(req) {
     const cookieHeader = req.headers.cookie || "";
     const authHeader = req.headers.authorization || "";
     if (!cookieHeader && !authHeader) {
@@ -56,31 +92,97 @@ async function resolveAuth(req) {
     req.userProfile = profile;
     return true;
 }
-async function requireAuth(req, res, next) {
+// Verifies an Authorization: Bearer <jwt> token, then re-reads the user
+// profile so role/status changes take effect immediately.
+async function verifyJwt(req, res, next) {
+    if (!(0, jwt_1.getJwtSecret)()) {
+        return res.status(500).json({
+            success: false,
+            message: jwt_1.JWT_NOT_CONFIGURED_MESSAGE,
+        });
+    }
+    const token = extractBearerToken(req);
+    if (!token) {
+        return res.status(401).json({
+            success: false,
+            message: "Authentication required: missing Bearer token",
+        });
+    }
+    let payload;
     try {
-        const authenticated = await resolveAuth(req);
-        if (!authenticated) {
-            return res
-                .status(401)
-                .json({ success: false, message: "Invalid or expired session" });
-        }
-        next();
+        payload = (0, jwt_1.verifyJwtToken)(token);
     }
     catch (error) {
-        console.error("requireAuth failed:", error);
-        return res
-            .status(401)
-            .json({ success: false, message: "Session verification failed" });
+        if (error instanceof jwt_1.JwtConfigurationError) {
+            return res.status(500).json({
+                success: false,
+                message: error.message,
+            });
+        }
+        if (error instanceof jsonwebtoken_1.default.TokenExpiredError) {
+            return res.status(401).json({
+                success: false,
+                message: "Authentication token has expired",
+            });
+        }
+        return res.status(401).json({
+            success: false,
+            message: "Invalid authentication token",
+        });
+    }
+    try {
+        const authUserId = payload.sub || payload.userId;
+        if (!authUserId) {
+            return res.status(401).json({
+                success: false,
+                message: "Invalid authentication token",
+            });
+        }
+        const profile = await user_model_1.UserProfile.findOne({ authUserId });
+        if (!profile) {
+            return res.status(401).json({
+                success: false,
+                message: "User account not found. Please sign in again.",
+            });
+        }
+        applyAuthenticatedUser(req, profile, payload);
+        return next();
+    }
+    catch (error) {
+        console.error("verifyJwt failed:", error);
+        return res.status(500).json({
+            success: false,
+            message: "Failed to verify authentication token",
+        });
     }
 }
-// Attaches the user profile when a valid session is present, but lets
-// unauthenticated requests continue (used by the public request feed).
+exports.requireAuth = verifyJwt;
+// Public endpoints can receive an optional Bearer token. When it is valid,
+// the fresh user profile is attached; otherwise the request stays public.
 async function optionalAuth(req, _res, next) {
     try {
-        await resolveAuth(req);
+        const token = extractBearerToken(req);
+        if (!token || !(0, jwt_1.getJwtSecret)()) {
+            return next();
+        }
+        let payload;
+        try {
+            payload = (0, jwt_1.verifyJwtToken)(token);
+        }
+        catch {
+            return next();
+        }
+        const authUserId = payload.sub || payload.userId;
+        if (!authUserId) {
+            return next();
+        }
+        const profile = await user_model_1.UserProfile.findOne({ authUserId });
+        if (profile) {
+            applyAuthenticatedUser(req, profile, payload);
+        }
     }
     catch (error) {
         console.error("optionalAuth failed:", error);
     }
-    next();
+    return next();
 }

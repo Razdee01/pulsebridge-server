@@ -6,6 +6,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 const express_1 = __importDefault(require("express"));
 const cors_1 = __importDefault(require("cors"));
 const cookie_parser_1 = __importDefault(require("cookie-parser"));
+const auth_routes_1 = __importDefault(require("./modules/auth/auth.routes"));
 const user_routes_1 = __importDefault(require("./modules/users/user.routes"));
 const admin_routes_1 = __importDefault(require("./modules/admin/admin.routes"));
 const donor_routes_1 = __importDefault(require("./modules/donors/donor.routes"));
@@ -28,8 +29,8 @@ app.get("/api/health", (_req, res) => {
         timestamp: new Date().toISOString(),
     });
 });
-// TODO: Mount module routes here
-// app.use("/api/auth", authRoutes);
+// Public health + JWT mint (exchanges Better Auth session for a JWT).
+app.use("/api/auth", auth_routes_1.default);
 app.use("/api/users", user_routes_1.default);
 app.use("/api/admin", admin_routes_1.default);
 app.use("/api/donors", donor_routes_1.default);

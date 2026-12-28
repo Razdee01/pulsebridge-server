@@ -1,6 +1,7 @@
 import express, { Application, Request, Response, NextFunction } from "express";
 import cors from "cors";
 import cookieParser from "cookie-parser";
+import authRoutes from "./modules/auth/auth.routes";
 import userRoutes from "./modules/users/user.routes";
 import adminRoutes from "./modules/admin/admin.routes";
 import donorRoutes from "./modules/donors/donor.routes";
@@ -30,8 +31,8 @@ app.get("/api/health", (_req: Request, res: Response) => {
   });
 });
 
-// TODO: Mount module routes here
-// app.use("/api/auth", authRoutes);
+// Public health + JWT mint (exchanges Better Auth session for a JWT).
+app.use("/api/auth", authRoutes);
 app.use("/api/users", userRoutes);
 app.use("/api/admin", adminRoutes);
 app.use("/api/donors", donorRoutes);
