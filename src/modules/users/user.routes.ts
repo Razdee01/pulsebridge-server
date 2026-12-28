@@ -3,7 +3,7 @@ import mongoose from "mongoose";
 import { z } from "zod";
 import { UserProfile } from "./user.model";
 import { AuthRequest, requireAuth } from "../../middleware/auth";
-import { requireRole } from "../../middleware/rbac";
+import { adminOnly } from "../../middleware/rbac";
 
 const router = Router();
 
@@ -18,10 +18,20 @@ const syncProfileSchema = z.object({
   avatar: z.string().trim().optional(),
 });
 
-const adminUpdateUserSchema = z.object({
-  role: z.enum(["donor", "volunteer", "admin"]).optional(),
-  status: z.enum(["active", "blocked"]).optional(),
-});
+const SAFE_ADMIN_LIST_FIELDS = {
+  _id: 1,
+  name: 1,
+  email: 1,
+  role: 1,
+  status: 1,
+  bloodGroup: 1,
+  district: 1,
+  upazila: 1,
+  phone: 1,
+  avatar: 1,
+  createdAt: 1,
+  updatedAt: 1,
+} as const;
 
 // Current user profile
 router.get("/me", requireAuth, async (req: AuthRequest, res: Response) => {
@@ -195,57 +205,22 @@ router.post("/sync", requireAuth, async (req: AuthRequest, res: Response) => {
   }
 });
 
-// Admin: list all users
+// Admin: list all users (safe fields only). Prefer /api/admin/users for filters.
 router.get(
   "/",
   requireAuth,
-  requireRole("admin"),
+  adminOnly,
   async (_req, res: Response) => {
     try {
-      const users = await UserProfile.find().sort({ createdAt: -1 });
+      const users = await UserProfile.find()
+        .select(SAFE_ADMIN_LIST_FIELDS)
+        .sort({ createdAt: -1 })
+        .lean();
       return res.status(200).json({ success: true, data: users });
     } catch {
       return res
         .status(500)
         .json({ success: false, message: "Failed to load users" });
-    }
-  },
-);
-
-// Admin: update role or active/blocked status
-router.patch(
-  "/:id/admin",
-  requireAuth,
-  requireRole("admin"),
-  async (req: AuthRequest, res: Response) => {
-    try {
-      const parsed = adminUpdateUserSchema.safeParse(req.body);
-      if (!parsed.success) {
-        return res
-          .status(400)
-          .json({ success: false, message: "Invalid role/status update" });
-      }
-
-      const updated = await UserProfile.findByIdAndUpdate(
-        req.params.id,
-        parsed.data,
-        {
-          new: true,
-          runValidators: true,
-        },
-      );
-
-      if (!updated) {
-        return res
-          .status(404)
-          .json({ success: false, message: "User profile not found" });
-      }
-
-      return res.status(200).json({ success: true, data: updated });
-    } catch {
-      return res
-        .status(500)
-        .json({ success: false, message: "Failed to update user" });
     }
   },
 );

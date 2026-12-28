@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { requireAuth } from "../../middleware/auth";
+import { optionalAuth, requireAuth } from "../../middleware/auth";
 import { blockBlockedUsers } from "../../middleware/rbac";
 
 import {
@@ -15,7 +15,7 @@ import {
 const router = Router();
 
 router.get("/public", getPublicRequests);
-router.get("/", requireAuth, getRequests);
+router.get("/", optionalAuth, getRequests);
 router.get("/:id", requireAuth, getRequestById);
 router.post("/", requireAuth, blockBlockedUsers, createRequest);
 router.patch("/:id/donate", requireAuth, blockBlockedUsers, commitToRequest);

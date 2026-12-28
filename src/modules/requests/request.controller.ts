@@ -465,26 +465,70 @@ export async function updateRequestStatus(req: AuthRequest, res: Response) {
 
 export async function deleteRequest(req: AuthRequest, res: Response) {
   try {
-    const requestDoc = await DonationRequest.findById(req.params.id);
-    if (!requestDoc) {
-      return res
-        .status(404)
-        .json({ success: false, message: "Request not found" });
+    if (!mongoose.isValidObjectId(req.params.id)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid request id",
+        code: "INVALID_REQUEST_ID",
+        status: 400,
+      });
     }
 
-    const profile = req.userProfile!;
-    const isOwner = requestDoc.requesterAuthUserId === profile.authUserId;
+    const requestDoc = await DonationRequest.findById(req.params.id);
+    if (!requestDoc) {
+      return res.status(404).json({
+        success: false,
+        message: "Request not found",
+        code: "REQUEST_NOT_FOUND",
+        status: 404,
+      });
+    }
+
+    const profile = req.userProfile;
+    if (!profile) {
+      return res.status(401).json({
+        success: false,
+        message: "Authentication required",
+        code: "AUTH_REQUIRED",
+        status: 401,
+      });
+    }
+
+    const isOwner =
+      (requestDoc.requesterProfileId &&
+        String(requestDoc.requesterProfileId) === String(profile._id)) ||
+      Boolean(
+        requestDoc.requesterAuthUserId &&
+          (requestDoc.requesterAuthUserId === profile.authUserId ||
+            requestDoc.requesterAuthUserId === req.authSession?.userId),
+      );
+
     if (!isOwner && profile.role !== "admin") {
-      return res
-        .status(403)
-        .json({ success: false, message: "Not authorized to delete request" });
+      return res.status(403).json({
+        success: false,
+        message: "Not authorized to delete request",
+        code: "FORBIDDEN",
+        status: 403,
+      });
     }
 
     await requestDoc.deleteOne();
     return res.status(200).json({ success: true, message: "Request deleted" });
-  } catch {
-    return res
-      .status(500)
-      .json({ success: false, message: "Failed to delete request" });
+  } catch (error) {
+    console.error("DELETE /api/requests/:id failed:", error);
+    if (error instanceof mongoose.Error.CastError) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid request id",
+        code: "INVALID_REQUEST_ID",
+        status: 400,
+      });
+    }
+    return res.status(500).json({
+      success: false,
+      message: "Failed to delete request",
+      code: "DELETE_FAILED",
+      status: 500,
+    });
   }
 }

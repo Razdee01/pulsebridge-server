@@ -2,8 +2,10 @@ import express, { Application, Request, Response, NextFunction } from "express";
 import cors from "cors";
 import cookieParser from "cookie-parser";
 import userRoutes from "./modules/users/user.routes";
+import adminRoutes from "./modules/admin/admin.routes";
 import donorRoutes from "./modules/donors/donor.routes";
 import dashboardRoutes from "./modules/dashboard/dashboard.routes";
+import fundingRoutes from "./modules/funding/funding.routes";
 import requestRoutes from "./modules/requests/request.routes";
 
 
@@ -31,10 +33,11 @@ app.get("/api/health", (_req: Request, res: Response) => {
 // TODO: Mount module routes here
 // app.use("/api/auth", authRoutes);
 app.use("/api/users", userRoutes);
+app.use("/api/admin", adminRoutes);
 app.use("/api/donors", donorRoutes);
 app.use("/api/dashboard", dashboardRoutes);
 app.use("/api/requests", requestRoutes);
-// app.use("/api/funding", fundingRoutes);
+app.use("/api/funding", fundingRoutes);
 
 // 404 handler
 app.use((req: Request, res: Response) => {

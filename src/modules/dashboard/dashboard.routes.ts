@@ -1,9 +1,9 @@
 import { Router, Response } from "express";
-import mongoose from "mongoose";
 import { AuthRequest, requireAuth } from "../../middleware/auth";
 import { requireRole } from "../../middleware/rbac";
 import { UserProfile } from "../users/user.model";
 import { DonationRequest } from "../requests/request.model";
+import { getTotalPaidFunding } from "../funding/funding.model";
 
 const router = Router();
 
@@ -21,35 +21,25 @@ router.get(
   requireRole("volunteer", "admin"),
   async (_req: AuthRequest, res: Response) => {
     try {
-      const db = mongoose.connection.db;
-
-      const [totalDonors, totalRequests, pending, inprogress, done, canceled] =
-        await Promise.all([
-          UserProfile.countDocuments({ role: "donor" }),
-          DonationRequest.countDocuments(),
-          DonationRequest.countDocuments({ status: STATUS_PATTERNS.pending }),
-          DonationRequest.countDocuments({
-            status: STATUS_PATTERNS.inprogress,
-          }),
-          DonationRequest.countDocuments({ status: STATUS_PATTERNS.done }),
-          DonationRequest.countDocuments({ status: STATUS_PATTERNS.canceled }),
-        ]);
-
-      let totalFunding = 0;
-      if (db) {
-        const fundingRows = await db
-          .collection("fundings")
-          .aggregate([
-            {
-              $group: {
-                _id: null,
-                total: { $sum: { $ifNull: ["$amount", 0] } },
-              },
-            },
-          ])
-          .toArray();
-        totalFunding = Number(fundingRows[0]?.total ?? 0);
-      }
+      const [
+        totalDonors,
+        totalRequests,
+        pending,
+        inprogress,
+        done,
+        canceled,
+        totalFunding,
+      ] = await Promise.all([
+        UserProfile.countDocuments({ role: "donor" }),
+        DonationRequest.countDocuments(),
+        DonationRequest.countDocuments({ status: STATUS_PATTERNS.pending }),
+        DonationRequest.countDocuments({
+          status: STATUS_PATTERNS.inprogress,
+        }),
+        DonationRequest.countDocuments({ status: STATUS_PATTERNS.done }),
+        DonationRequest.countDocuments({ status: STATUS_PATTERNS.canceled }),
+        getTotalPaidFunding(),
+      ]);
 
       return res.status(200).json({
         success: true,

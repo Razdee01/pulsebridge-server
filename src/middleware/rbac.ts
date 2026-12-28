@@ -21,6 +21,27 @@ export function requireRole(...allowedRoles: UserRole[]) {
   };
 }
 
+export function adminOnly(
+  req: AuthRequest,
+  res: Response,
+  next: NextFunction,
+) {
+  if (!req.userProfile) {
+    return res
+      .status(401)
+      .json({ success: false, message: "Authentication required" });
+  }
+
+  if (req.userProfile.role !== "admin") {
+    return res.status(403).json({
+      success: false,
+      message: "Admin access required",
+    });
+  }
+
+  next();
+}
+
 export function blockBlockedUsers(
   req: AuthRequest,
   res: Response,
