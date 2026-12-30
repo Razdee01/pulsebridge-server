@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.updateStatusSchema = exports.createRequestSchema = void 0;
+exports.updateStatusSchema = exports.updateRequestSchema = exports.createRequestSchema = void 0;
 exports.normalizeRequestStatus = normalizeRequestStatus;
 const zod_1 = require("zod");
 const REQUEST_STATUSES = ["pending", "inprogress", "done", "canceled"];
@@ -40,6 +40,7 @@ exports.createRequestSchema = zod_1.z
     message: "Please include brief clinical/dispatch details",
     path: ["notes"],
 });
+exports.updateRequestSchema = exports.createRequestSchema;
 exports.updateStatusSchema = zod_1.z.object({
     status: zod_1.z.preprocess((value) => normalizeRequestStatus(value) ?? value, zod_1.z.enum(REQUEST_STATUSES)),
 });

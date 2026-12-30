@@ -45,6 +45,8 @@ export const createRequestSchema = z
     },
   );
 
+export const updateRequestSchema = createRequestSchema;
+
 export const updateStatusSchema = z.object({
   status: z.preprocess(
     (value) => normalizeRequestStatus(value) ?? value,

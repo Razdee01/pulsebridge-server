@@ -4,6 +4,7 @@ import { DonationRequest, RequestStatus } from "./request.model";
 import {
   createRequestSchema,
   normalizeRequestStatus,
+  updateRequestSchema,
   updateStatusSchema,
 } from "./request.validation";
 import { AuthRequest } from "../../middleware/auth";
@@ -303,6 +304,79 @@ export async function createRequest(req: AuthRequest, res: Response) {
     return res
       .status(500)
       .json({ success: false, message: "Failed to create donation request" });
+  }
+}
+
+export async function updateRequest(req: AuthRequest, res: Response) {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) {
+      return res
+        .status(400)
+        .json({ success: false, message: "Invalid request id" });
+    }
+
+    const parsed = updateRequestSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({
+        success: false,
+        message: "Validation failed",
+        errors: parsed.error.flatten().fieldErrors,
+      });
+    }
+
+    const requestDoc = await DonationRequest.findById(req.params.id);
+    if (!requestDoc) {
+      return res
+        .status(404)
+        .json({ success: false, message: "Request not found" });
+    }
+
+    const profile = req.userProfile;
+    if (!profile) {
+      return res
+        .status(401)
+        .json({ success: false, message: "Authentication required" });
+    }
+
+    const isOwner =
+      (requestDoc.requesterProfileId &&
+        String(requestDoc.requesterProfileId) === String(profile._id)) ||
+      Boolean(
+        requestDoc.requesterAuthUserId &&
+          (requestDoc.requesterAuthUserId === profile.authUserId ||
+            requestDoc.requesterAuthUserId === req.authSession?.userId),
+      );
+
+    if (!isOwner && profile.role !== "admin") {
+      return res.status(403).json({
+        success: false,
+        message: "Not authorized to edit this request",
+      });
+    }
+
+    const updated = await DonationRequest.findByIdAndUpdate(
+      req.params.id,
+      { $set: { ...parsed.data } },
+      { new: true, runValidators: true },
+    );
+    return res.status(200).json({ success: true, data: updated });
+  } catch (error) {
+    console.error("PATCH /api/requests/:id failed:", error);
+    if (error instanceof mongoose.Error.ValidationError) {
+      return res.status(400).json({
+        success: false,
+        message: "Validation failed",
+        errors: Object.fromEntries(
+          Object.entries(error.errors).map(([field, err]) => [
+            field,
+            err.message,
+          ]),
+        ),
+      });
+    }
+    return res
+      .status(500)
+      .json({ success: false, message: "Failed to update request" });
   }
 }
 

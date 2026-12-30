@@ -9,6 +9,7 @@ import {
   getPublicRequests,
   getRequestById,
   getRequests,
+  updateRequest,
   updateRequestStatus,
 } from "./request.controller";
 
@@ -18,6 +19,7 @@ router.get("/public", getPublicRequests);
 router.get("/", optionalAuth, getRequests);
 router.get("/:id", requireAuth, getRequestById);
 router.post("/", requireAuth, blockBlockedUsers, createRequest);
+router.patch("/:id", requireAuth, blockBlockedUsers, updateRequest);
 router.patch("/:id/donate", requireAuth, blockBlockedUsers, commitToRequest);
 router.patch("/:id/status", requireAuth, updateRequestStatus);
 router.delete("/:id", requireAuth, deleteRequest);

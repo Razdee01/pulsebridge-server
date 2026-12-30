@@ -7,6 +7,7 @@ exports.getPublicRequests = getPublicRequests;
 exports.getRequests = getRequests;
 exports.getRequestById = getRequestById;
 exports.createRequest = createRequest;
+exports.updateRequest = updateRequest;
 exports.commitToRequest = commitToRequest;
 exports.updateRequestStatus = updateRequestStatus;
 exports.deleteRequest = deleteRequest;
@@ -271,6 +272,64 @@ async function createRequest(req, res) {
         return res
             .status(500)
             .json({ success: false, message: "Failed to create donation request" });
+    }
+}
+async function updateRequest(req, res) {
+    try {
+        if (!mongoose_1.default.isValidObjectId(req.params.id)) {
+            return res
+                .status(400)
+                .json({ success: false, message: "Invalid request id" });
+        }
+        const parsed = request_validation_1.updateRequestSchema.safeParse(req.body);
+        if (!parsed.success) {
+            return res.status(400).json({
+                success: false,
+                message: "Validation failed",
+                errors: parsed.error.flatten().fieldErrors,
+            });
+        }
+        const requestDoc = await request_model_1.DonationRequest.findById(req.params.id);
+        if (!requestDoc) {
+            return res
+                .status(404)
+                .json({ success: false, message: "Request not found" });
+        }
+        const profile = req.userProfile;
+        if (!profile) {
+            return res
+                .status(401)
+                .json({ success: false, message: "Authentication required" });
+        }
+        const isOwner = (requestDoc.requesterProfileId &&
+            String(requestDoc.requesterProfileId) === String(profile._id)) ||
+            Boolean(requestDoc.requesterAuthUserId &&
+                (requestDoc.requesterAuthUserId === profile.authUserId ||
+                    requestDoc.requesterAuthUserId === req.authSession?.userId));
+        if (!isOwner && profile.role !== "admin") {
+            return res.status(403).json({
+                success: false,
+                message: "Not authorized to edit this request",
+            });
+        }
+        const updated = await request_model_1.DonationRequest.findByIdAndUpdate(req.params.id, { $set: { ...parsed.data } }, { new: true, runValidators: true });
+        return res.status(200).json({ success: true, data: updated });
+    }
+    catch (error) {
+        console.error("PATCH /api/requests/:id failed:", error);
+        if (error instanceof mongoose_1.default.Error.ValidationError) {
+            return res.status(400).json({
+                success: false,
+                message: "Validation failed",
+                errors: Object.fromEntries(Object.entries(error.errors).map(([field, err]) => [
+                    field,
+                    err.message,
+                ])),
+            });
+        }
+        return res
+            .status(500)
+            .json({ success: false, message: "Failed to update request" });
     }
 }
 async function commitToRequest(req, res) {

@@ -16,6 +16,7 @@ const syncProfileSchema = z.object({
   upazila: z.string().trim().optional(),
   phone: z.string().trim().optional(),
   avatar: z.string().trim().optional(),
+  image: z.string().trim().optional(),
 });
 
 const SAFE_ADMIN_LIST_FIELDS = {
@@ -66,11 +67,12 @@ router.patch("/me", requireAuth, async (req: AuthRequest, res: Response) => {
       "district",
       "upazila",
       "phone",
-      "avatar",
     ] as const) {
       const value = parsed.data[key];
       if (value !== undefined) updates[key] = value;
     }
+    const avatar = parsed.data.avatar ?? parsed.data.image;
+    if (avatar !== undefined) updates.avatar = avatar;
 
     if (Object.keys(updates).length === 0) {
       return res
@@ -137,11 +139,12 @@ router.post("/sync", requireAuth, async (req: AuthRequest, res: Response) => {
       "district",
       "upazila",
       "phone",
-      "avatar",
     ] as const) {
       const value = parsed.data[key];
       if (value !== undefined) setFields[key] = value;
     }
+    const avatar = parsed.data.avatar ?? parsed.data.image;
+    if (avatar !== undefined) setFields.avatar = avatar;
 
     const setOnInsert: Record<string, unknown> = {
       authUserId,

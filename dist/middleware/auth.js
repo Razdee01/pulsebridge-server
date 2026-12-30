@@ -63,23 +63,29 @@ async function resolveBetterAuthSession(req) {
     if (!authUser?.id || !authUser?.email) {
         return false;
     }
+    const authImage = typeof authUser.image === "string" ? authUser.image.trim() : "";
     let profile = await user_model_1.UserProfile.findOne({ authUserId: authUser.id });
     if (!profile) {
         const email = authUser.email.toLowerCase();
-        profile = await user_model_1.UserProfile.findOneAndUpdate({ authUserId: authUser.id }, {
-            $setOnInsert: {
-                authUserId: authUser.id,
-                email,
-                name: authUser.name?.trim() || email.split("@")[0] || "User",
-                role: "donor",
-                status: "active",
-            },
-        }, {
+        const insertFields = {
+            authUserId: authUser.id,
+            email,
+            name: authUser.name?.trim() || email.split("@")[0] || "User",
+            role: "donor",
+            status: "active",
+        };
+        if (authImage)
+            insertFields.avatar = authImage;
+        profile = await user_model_1.UserProfile.findOneAndUpdate({ authUserId: authUser.id }, { $setOnInsert: insertFields }, {
             new: true,
             upsert: true,
             runValidators: true,
             setDefaultsOnInsert: true,
         });
+    }
+    else if (!profile.avatar?.trim() && authImage) {
+        profile.avatar = authImage;
+        await user_model_1.UserProfile.updateOne({ _id: profile._id }, { $set: { avatar: authImage } });
     }
     if (!profile) {
         throw new Error("Failed to load or create user profile");

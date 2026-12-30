@@ -35,6 +35,7 @@ interface BetterAuthSessionResponse {
     id: string;
     email: string;
     name?: string;
+    image?: string | null;
   };
   session?: {
     userId: string;
@@ -111,26 +112,36 @@ export async function resolveBetterAuthSession(
     return false;
   }
 
+  const authImage =
+    typeof authUser.image === "string" ? authUser.image.trim() : "";
+
   let profile = await UserProfile.findOne({ authUserId: authUser.id });
   if (!profile) {
     const email = authUser.email.toLowerCase();
+    const insertFields: Record<string, unknown> = {
+      authUserId: authUser.id,
+      email,
+      name: authUser.name?.trim() || email.split("@")[0] || "User",
+      role: "donor",
+      status: "active",
+    };
+    if (authImage) insertFields.avatar = authImage;
+
     profile = await UserProfile.findOneAndUpdate(
       { authUserId: authUser.id },
-      {
-        $setOnInsert: {
-          authUserId: authUser.id,
-          email,
-          name: authUser.name?.trim() || email.split("@")[0] || "User",
-          role: "donor",
-          status: "active",
-        },
-      },
+      { $setOnInsert: insertFields },
       {
         new: true,
         upsert: true,
         runValidators: true,
         setDefaultsOnInsert: true,
       },
+    );
+  } else if (!profile.avatar?.trim() && authImage) {
+    profile.avatar = authImage;
+    await UserProfile.updateOne(
+      { _id: profile._id },
+      { $set: { avatar: authImage } },
     );
   }
 
