@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { optionalAuth, requireAuth } from "../../middleware/auth";
 import { blockBlockedUsers } from "../../middleware/rbac";
+import { ensureDatabase } from "../../config/db";
 
 import {
   commitToRequest,
@@ -14,6 +15,9 @@ import {
 } from "./request.controller";
 
 const router = Router();
+
+// Guarantee a live MongoDB connection before any request query runs.
+router.use(ensureDatabase);
 
 router.get("/public", getPublicRequests);
 router.get("/", optionalAuth, getRequests);

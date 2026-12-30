@@ -9,6 +9,7 @@ import donorRoutes from "./modules/donors/donor.routes";
 import dashboardRoutes from "./modules/dashboard/dashboard.routes";
 import fundingRoutes from "./modules/funding/funding.routes";
 import requestRoutes from "./modules/requests/request.routes";
+import { ensureDatabase } from "./config/db";
 
 
 const app: Application = express();
@@ -31,6 +32,9 @@ app.get("/api/health", (_req: Request, res: Response) => {
     timestamp: new Date().toISOString(),
   });
 });
+
+// Ensure MongoDB is connected before any DB-backed API route runs (serverless-safe).
+app.use("/api", ensureDatabase);
 
 // Public health + JWT mint (exchanges Better Auth session for a JWT).
 app.use("/api/auth", authRoutes);

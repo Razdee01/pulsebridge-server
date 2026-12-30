@@ -14,6 +14,7 @@ const donor_routes_1 = __importDefault(require("./modules/donors/donor.routes"))
 const dashboard_routes_1 = __importDefault(require("./modules/dashboard/dashboard.routes"));
 const funding_routes_1 = __importDefault(require("./modules/funding/funding.routes"));
 const request_routes_1 = __importDefault(require("./modules/requests/request.routes"));
+const db_1 = require("./config/db");
 const app = (0, express_1.default)();
 // Core middleware
 app.use((0, cors_1.default)({
@@ -30,6 +31,8 @@ app.get("/api/health", (_req, res) => {
         timestamp: new Date().toISOString(),
     });
 });
+// Ensure MongoDB is connected before any DB-backed API route runs (serverless-safe).
+app.use("/api", db_1.ensureDatabase);
 // Public health + JWT mint (exchanges Better Auth session for a JWT).
 app.use("/api/auth", auth_routes_1.default);
 app.use("/api/users", user_routes_1.default);
